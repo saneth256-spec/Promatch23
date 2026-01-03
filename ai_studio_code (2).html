@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProMatch Admin | Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, getDocs, deleteDoc, updateDoc, doc, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // YOUR FIREBASE CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyBHYEas_gO9dBBPvdkA_ZfNrZUGzu69DL0",
+            authDomain: "pro-match-tips.firebaseapp.com",
+            databaseURL: "https://pro-match-tips-default-rtdb.firebaseio.com",
+            projectId: "pro-match-tips",
+            storageBucket: "pro-match-tips.firebasestorage.app",
+            messagingSenderId: "984487453794",
+            appId: "1:984487453794:web:503c26fb0849ae8203dd3b",
+            measurementId: "G-1Y1SHZ525B"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        window.db = db;
+
+        // ATTACH FUNCTIONS TO WINDOW FOR MOBILE/HOPWEB COMPATIBILITY
+        window.handleLogin = function() {
+            const pass = document.getElementById('admin-pass').value;
+            if(pass === "admin123") {
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('dashboard-content').classList.remove('hidden');
+                window.refreshDatabase();
+            } else {
+                alert("Incorrect Password!");
+            }
+        };
+
+        window.refreshDatabase = async () => {
+            const table = document.getElementById('match-table');
+            const q = query(collection(window.db, "matches"), orderBy("createdAt", "desc"));
+            try {
+                const snap = await getDocs(q);
+                table.innerHTML = "";
+                snap.forEach(d => {
+                    const m = d.data();
+                    const id = d.id;
+                    const statusColor = m.status === 'WON' ? 'text-green-500' : m.status === 'LOST' ? 'text-red-500' : 'text-blue-400';
+                    
+                    table.innerHTML += `
+                        <tr class="border-b border-white/5 text-xs">
+                            <td class="p-4">
+                                <div class="font-bold">${m.teams}</div>
+                                <div class="text-[10px] text-gray-500 uppercase">${m.sport} | ${m.league}</div>
+                            </td>
+                            <td class="p-4 text-blue-400 font-bold">${m.prediction}</td>
+                            <td class="p-4 uppercase font-black text-yellow-500">${m.category}</td>
+                            <td class="p-4 font-black ${statusColor}">${m.status}</td>
+                            <td class="p-4">
+                                <div class="flex gap-2">
+                                    <button onclick="updateStatus('${id}', 'WON')" class="bg-green-600/20 text-green-500 px-2 py-1 rounded">WIN</button>
+                                    <button onclick="updateStatus('${id}', 'LOST')" class="bg-red-600/20 text-red-500 px-2 py-1 rounded">LOSS</button>
+                                    <button onclick="deleteMatch('${id}')" class="text-gray-500 ml-2">🗑️</button>
+                                </div>
+                            </td>
+                        </tr>`;
+                });
+                lucide.createIcons();
+            } catch (e) { console.error(e); }
+        };
+
+        window.updateStatus = async (id, s) => {
+            await updateDoc(doc(window.db, "matches", id), { status: s });
+            window.refreshDatabase();
+        };
+
+        window.deleteMatch = async (id) => {
+            if(confirm("Delete this match?")) {
+                await deleteDoc(doc(window.db, "matches", id));
+                window.refreshDatabase();
+            }
+        };
+
+        // SUBMIT NEW MATCH
+        document.getElementById('add-match-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const btn = e.target.querySelector('button');
+            btn.innerText = "PUBLISHING...";
+            btn.disabled = true;
+
+            try {
+                await addDoc(collection(window.db, "matches"), {
+                    teams: document.getElementById('m-teams').value,
+                    sport: document.getElementById('m-sport').value,
+                    league: document.getElementById('m-league').value,
+                    prediction: document.getElementById('m-prediction').value,
+                    confidence: document.getElementById('m-confidence').value,
+                    category: document.getElementById('m-category').value,
+                    status: "PENDING",
+                    createdAt: serverTimestamp()
+                });
+                e.target.reset();
+                window.refreshDatabase();
+                alert("Match Posted!");
+            } catch (err) { alert(err.message); }
+            
+            btn.innerText = "PUBLISH TIP";
+            btn.disabled = false;
+        };
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #020617; color: white; }
+        .input-box { background: #0f172a; border: 1px solid #1e293b; padding: 12px; border-radius: 12px; width: 100%; outline: none; }
+        .input-box:focus { border-color: #3b82f6; }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- LOGIN SCREEN -->
+    <div id="login-screen" class="fixed inset-0 bg-[#020617] flex items-center justify-center z-[100] p-6">
+        <div class="bg-[#0f172a] p-10 rounded-3xl border border-white/5 w-full max-w-sm text-center shadow-2xl">
+            <div class="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-6 rotate-12">
+                <i data-lucide="shield-lock" class="text-white -rotate-12"></i>
+            </div>
+            <h2 class="text-2xl font-black mb-6 uppercase italic">Admin <span class="text-blue-500">Hub</span></h2>
+            <input type="password" id="admin-pass" placeholder="Password" class="input-box text-center mb-4">
+            <button onclick="handleLogin()" class="w-full bg-blue-600 py-4 rounded-2xl font-black uppercase tracking-widest">Login</button>
+        </div>
+    </div>
+
+    <!-- MAIN DASHBOARD -->
+    <div id="dashboard-content" class="hidden">
+        <nav class="p-6 border-b border-white/5 flex justify-between items-center bg-[#0f172a]/50 backdrop-blur-md sticky top-0 z-50">
+            <h1 class="font-black italic uppercase text-lg">ProMatch <span class="text-blue-500">Admin</span></h1>
+            <button onclick="location.reload()" class="text-red-500 text-xs font-bold uppercase">Logout</button>
+        </nav>
+
+        <main class="max-w-4xl mx-auto p-6">
+            <!-- Form Card -->
+            <div class="bg-[#0f172a] p-8 rounded-[2rem] border border-white/5 mb-10 shadow-xl">
+                <h3 class="text-lg font-black mb-6 uppercase text-blue-400 italic">Publish New Prediction</h3>
+                <form id="add-match-form" class="space-y-4">
+                    <input type="text" id="m-teams" placeholder="Match (e.g. Man Utd vs Chelsea)" class="input-box" required>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <select id="m-sport" class="input-box">
+                            <option value="Football">⚽ Football</option>
+                            <option value="Basketball">🏀 Basketball</option>
+                            <option value="Tennis">🎾 Tennis</option>
+                            <option value="Cricket">🏏 Cricket</option>
+                        </select>
+                        <input type="text" id="m-league" placeholder="League (e.g. EPL)" class="input-box" required>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <input type="text" id="m-prediction" placeholder="Pick (e.g. Over 2.5)" class="input-box" required>
+                        <input type="number" id="m-confidence" placeholder="Confidence %" class="input-box" required>
+                    </div>
+
+                    <select id="m-category" class="input-box font-bold text-yellow-500">
+                        <option value="Free" class="text-white">Category: Free Today's Tip</option>
+                        <option value="Sure 2 Odds">Category: VIP Sure 2 Odds</option>
+                        <option value="Sure 3 Odds">Category: VIP Sure 3 Odds</option>
+                        <option value="Sure 6 Odds">Category: VIP Sure 6 Odds</option>
+                        <option value="10+ Odds">Category: VIP 10+ Odds Pack</option>
+                        <option value="Jackpot Odds">Category: VIP 50+ Jackpot</option>
+                    </select>
+
+                    <button type="submit" class="w-full bg-blue-600 py-4 rounded-2xl font-black uppercase text-sm mt-4 shadow-lg shadow-blue-900/20">Publish Match Now</button>
+                </form>
+            </div>
+
+            <!-- List Section -->
+            <div class="bg-[#0f172a] rounded-[2rem] border border-white/5 overflow-hidden shadow-xl">
+                <div class="p-6 border-b border-white/5 flex justify-between items-center">
+                    <h3 class="font-black uppercase italic text-gray-400">Live Database</h3>
+                    <button onclick="window.refreshDatabase()"><i data-lucide="refresh-cw" class="w-4 h-4 text-gray-500"></i></button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-white/5 text-[10px] uppercase font-black text-gray-500 tracking-widest">
+                            <tr>
+                                <th class="p-4">Match</th>
+                                <th class="p-4">Pick</th>
+                                <th class="p-4">Category</th>
+                                <th class="p-4">Status</th>
+                                <th class="p-4">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="match-table">
+                            <!-- Injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>lucide.createIcons();</script>
+</body>
+</html>
